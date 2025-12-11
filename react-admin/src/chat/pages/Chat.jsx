@@ -40,8 +40,9 @@ function Chat() {
         credentials: 'include'
       });
       const data = await response.json();
-      if (!data.enabled && navigate) {
-        navigate('/feature-disabled');
+      if (!data.enabled) {
+        const reason = data.reason || 'Fitur chat sedang dinonaktifkan';
+        window.location.href = `/disabled.php?reason=${encodeURIComponent(reason)}`;
       }
     } catch (error) {
       console.error('Failed to check feature flag:', error);
