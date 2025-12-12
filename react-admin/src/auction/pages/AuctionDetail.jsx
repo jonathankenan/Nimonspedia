@@ -103,6 +103,7 @@ const AuctionDetail = () => {
     if (lastMessage?.type === 'auction_bid_update' && lastMessage.auction_id === parseInt(auctionId)) {
       resetCountdown(); 
       loadAuctionDetail();
+      loadBalance();
     }
   }, [lastMessage, auctionId]);
 

@@ -3,6 +3,7 @@ const AuctionModel = require('../models/auctionModel');
 const fetch = require('node-fetch');
 const { broadcastMessage } = require('../utils/websocket');
 const checkAccess = require('../utils/featureAccess');
+const { sendAuctionNotification } = require('../services/pushNotificationService');
 
 class AuctionController {
   
@@ -134,7 +135,8 @@ class AuctionController {
         JOIN products p ON a.product_id = p.product_id
         JOIN stores s ON p.store_id = s.store_id
         JOIN users u ON s.user_id = u.user_id
-        WHERE a.auction_id = ?`, [auctionId]);
+        WHERE a.auction_id = ? FOR UPDATE
+      `, [auctionId]);
 
       const auction = auctionRows[0];
       if (!auction) {
@@ -154,24 +156,32 @@ class AuctionController {
         FROM auction_bids 
         WHERE auction_id = ? 
         ORDER BY bid_amount DESC, bid_time ASC 
-        LIMIT 1`, [auctionId]);
+        LIMIT 1
+      `, [auctionId]);
       const prevBid = prevBidRows[0] || null;
 
-      // --- 3. User previous bid ---
-      const [myPrevBidRows] = await conn.query(`
-        SELECT bid_amount
-        FROM auction_bids
-        WHERE auction_id = ? AND bidder_id = ?
-        ORDER BY bid_time DESC
-        LIMIT 1`, [auctionId, userId]);
-      const myPrevBidAmount = myPrevBidRows[0]?.bid_amount || 0;
+      // --- 3. Hitung previous bid user yang masih "terkunci" ---
+      let myPrevBidAmount = 0;
+      if (prevBid && prevBid.bidder_id === userId) {
+        myPrevBidAmount = prevBid.bid_amount; // hanya jika masih highest bid
+      }
 
       const amountToDeduct = bid_amount - myPrevBidAmount;
       if (amountToDeduct > 0) {
+        // cek saldo sebelum deduct
+        const [[userRow]] = await conn.query(
+          `SELECT balance FROM users WHERE user_id = ? FOR UPDATE`,
+          [userId]
+        );
+        if (userRow.balance < amountToDeduct) {
+          await conn.rollback();
+          return res.status(400).json({ error: "Saldo tidak cukup untuk bid ini" });
+        }
+
         await conn.query(`UPDATE users SET balance = balance - ? WHERE user_id = ?`, [amountToDeduct, userId]);
       }
 
-      // --- 4. Refund previous bidder (bukan diri sendiri) ---
+      // --- 4. Refund previous highest bidder (bukan diri sendiri) ---
       if (prevBid && prevBid.bidder_id !== userId) {
         await conn.query(`UPDATE users SET balance = balance + ? WHERE user_id = ?`, [prevBid.bid_amount, prevBid.bidder_id]);
       }
@@ -182,15 +192,13 @@ class AuctionController {
       // --- 6. Insert new bid ---
       await conn.query(`
         INSERT INTO auction_bids (auction_id, bidder_id, bid_amount, bid_time)
-        VALUES (?, ?, ?, NOW())`, [auctionId, userId, bid_amount]);
+        VALUES (?, ?, ?, NOW())
+      `, [auctionId, userId, bid_amount]);
 
       await conn.commit();
 
       // Ambil balance terbaru
-      const [[userRow]] = await conn.query(
-        `SELECT balance FROM users WHERE user_id = ?`,
-        [userId]
-      );
+      const [[userRow]] = await conn.query(`SELECT balance FROM users WHERE user_id = ?`, [userId]);
       const newBalance = userRow.balance;
 
       // --- 7. Notify Node.js WebSocket ---
@@ -203,16 +211,16 @@ class AuctionController {
             auction_id: auctionId,
             current_price: bid_amount,
             bidder_name: req.user.name,
-
-            // balance update DISERTAKAN di dalamnya
-            balance_update: {
-              user_id: userId,
-              balance: newBalance
-            }
+            balance_update: { user_id: userId, balance: newBalance }
           })
         });
       } catch (err) {
         console.warn("Failed to notify WS:", err);
+      }
+
+      // --- 8. Push Notification ---
+      if (prevBid && prevBid.bidder_id !== userId) {
+        await sendAuctionNotification(prevBid.bidder_id, "You've been outbid!", auctionId);
       }
 
       return res.json({ success: true });
@@ -225,6 +233,7 @@ class AuctionController {
       conn.release();
     }
   }
+
 
   static async stopAuction(req, res) {
     const auctionId = Number(req.params.auctionId);
@@ -332,6 +341,20 @@ class AuctionController {
         });
       } catch (err) {
         console.warn("Failed to notify WS:", err);
+      }
+
+      // --- 8. Push Notification ---
+      if (highestBid) {
+        await sendAuctionNotification(highestBid.bidder_id, "You won the auction!", auctionId);
+      }
+
+      const [otherBidders] = await conn.query(
+        `SELECT DISTINCT bidder_id FROM auction_bids WHERE auction_id = ? AND bidder_id != ?`,
+        [auctionId, winnerId]
+      );
+
+      for (const b of otherBidders) {
+        await sendAuctionNotification(b.bidder_id, "Auction ended. You didn't win.", auctionId);
       }
 
       return res.json({
