@@ -20,6 +20,7 @@ const AuctionDetail = () => {
   const [balance, setBalance] = useState(0);
   const [userId, setUserId] = useState(null);
   const [hasStopped, setHasStopped] = useState(false);
+  const [sentWarning, setSentWarning] = useState(false);
 
   // Edit State
   const [editing, setEditing] = useState(false);
@@ -101,7 +102,8 @@ const AuctionDetail = () => {
   // Real-time update via WebSocket
   useEffect(() => {
     if (lastMessage?.type === 'auction_bid_update' && lastMessage.auction_id === parseInt(auctionId)) {
-      resetCountdown(); 
+      resetCountdown();
+      setSentWarning(false);  
       loadAuctionDetail();
       loadBalance();
     }
@@ -150,6 +152,22 @@ const AuctionDetail = () => {
       }));
     }
   }, [lastMessage, auctionId]);
+
+  useEffect(() => {
+    if (seconds === 5 && !sentWarning  && userId) {
+      setSentWarning(true);
+
+      fetch('/api/push/send-auction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: userId,
+          message: "Auction is ending soon!",
+          auctionId
+        })
+      }).catch(console.error);
+    }
+  }, [seconds, sentWarning, userId, auctionId]);
 
   const loadBalance = async () => {
       try {
