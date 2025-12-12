@@ -46,12 +46,16 @@ function initializeChatWebSocket(server) {
         const { store_id, buyer_id } = data;
         const roomKey = `${store_id}:${buyer_id}`;
 
+        console.log(`[WebSocket] join_room: ${user.name} (${user.role}) trying to join ${roomKey}`);
+
         // Verify user has access to this room
         if (user.role === 'BUYER' && user.user_id !== buyer_id) {
+          console.log(`[WebSocket] Access denied: buyer_id mismatch (${user.user_id} !== ${buyer_id})`);
           socket.emit('error', { message: 'Access denied to this room' });
           return;
         }
         if (user.role === 'SELLER' && user.store_id !== store_id) {
+          console.log(`[WebSocket] Access denied: store_id mismatch (${user.store_id} !== ${store_id})`);
           socket.emit('error', { message: 'Access denied to this room' });
           return;
         }
@@ -64,7 +68,6 @@ function initializeChatWebSocket(server) {
         }
         roomSockets.get(roomKey).add(socket.id);
 
-        console.log(`User ${user.name} joined room ${roomKey}`);
         socket.emit('room_joined', { store_id, buyer_id });
       } catch (error) {
         console.error('Join room error:', error);
@@ -102,6 +105,9 @@ function initializeChatWebSocket(server) {
 
         const { store_id, buyer_id, message_id } = data;
         const roomKey = `${store_id}:${buyer_id}`;
+        
+        console.log('[WebSocket] new_message event:', { store_id, buyer_id, message_id, roomKey, sender: user.name });
+        console.log('[WebSocket] Room sockets:', roomSockets.get(roomKey)?.size || 0, 'connected');
 
         // Fetch full message data
         const [messages] = await dbPool.execute(
@@ -125,10 +131,12 @@ function initializeChatWebSocket(server) {
         );
 
         if (messages.length === 0) {
+          console.log('[WebSocket] Message not found:', message_id);
           return;
         }
 
         const message = messages[0];
+        console.log('[WebSocket] Broadcasting message to room:', roomKey);
 
         // Broadcast to all users in the room
         io.to(roomKey).emit('message_received', {
@@ -204,13 +212,17 @@ function initializeChatWebSocket(server) {
         const { store_id, buyer_id } = data;
         const roomKey = `${store_id}:${buyer_id}`;
 
+        console.log('[WebSocket] mark_read:', { store_id, buyer_id, reader: user.name });
+
         // Update in database
-        await dbPool.execute(
+        const [result] = await dbPool.execute(
           `UPDATE chat_messages 
            SET is_read = 1 
            WHERE store_id = ? AND buyer_id = ? AND sender_id != ? AND is_read = 0`,
           [store_id, buyer_id, user.user_id]
         );
+
+        console.log('[WebSocket] Marked', result.affectedRows, 'messages as read');
 
         // Notify sender that messages were read
         io.to(roomKey).emit('messages_read', {
@@ -218,6 +230,8 @@ function initializeChatWebSocket(server) {
           buyer_id,
           reader_id: user.user_id
         });
+        
+        console.log('[WebSocket] Broadcasted messages_read to room:', roomKey);
       } catch (error) {
         console.error('Mark read error:', error);
       }

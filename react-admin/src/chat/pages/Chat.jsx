@@ -29,9 +29,12 @@ function Chat() {
   // (kenan) Listen for feature disable event
   useEffect(() => {
     if (!socket?.isConnected) return;
-    socket.on('feature_disabled', (data) => window.location.href = data.redirect_url);
-    return () => socket.off('feature_disabled');
-  }, [socket.isConnected]);
+    
+    const handleFeatureDisabled = (data) => window.location.href = data.redirect_url;
+    socket.on('feature_disabled', handleFeatureDisabled);
+    
+    return () => socket.off('feature_disabled', handleFeatureDisabled);
+  }, [socket?.isConnected, socket?.on, socket?.off]);
   //udah
 
   const checkFeatureFlag = async () => {
@@ -171,14 +174,23 @@ function Chat() {
 
   // Listen for new messages to update room list
   useEffect(() => {
-    if (!socket.isConnected) return;
+    if (!socket?.isConnected) return;
 
     const handleNewMessage = (data) => {
+      console.log('[Chat] Received message_received event:', data);
+      // Backend sends: { store_id, buyer_id, message: {...} }
+      const message = data.message;
+      if (!message) {
+        console.warn('[Chat] No message in data:', data);
+        return;
+      }
+
       setRooms((prevRooms) => {
         const roomKey = `${data.store_id}_${data.buyer_id}`;
         const roomIndex = prevRooms.findIndex(r => `${r.store_id}_${r.buyer_id}` === roomKey);
         if (roomIndex === -1) {
           // New room, reload list
+          console.log('[Chat] Room not found, reloading:', roomKey);
           loadChatRooms();
           return prevRooms;
         }
@@ -186,8 +198,17 @@ function Chat() {
         // Update existing room
         const updatedRooms = [...prevRooms];
         const room = updatedRooms[roomIndex];
-        room.last_message = data.content;
-        room.last_message_at = new Date().toISOString();
+        
+        // Update last message based on message type
+        if (message.message_type === 'text') {
+          room.last_message = message.content;
+        } else if (message.message_type === 'image') {
+          room.last_message = 'Gambar';
+        } else if (message.message_type === 'product') {
+          room.last_message = 'Produk';
+        }
+        room.last_message_type = message.message_type;
+        room.last_message_at = message.created_at || new Date().toISOString();
         
         // Increment unread if not active room
         if (activeRoomId !== roomKey) {
@@ -198,22 +219,26 @@ function Chat() {
         updatedRooms.splice(roomIndex, 1);
         updatedRooms.unshift(room);
 
+        console.log('[Chat] Updated room list');
         return updatedRooms;
       });
     };
 
     socket.on('message_received', handleNewMessage);
+    console.log('[Chat] Registered message_received listener');
 
     return () => {
       socket.off('message_received', handleNewMessage);
+      console.log('[Chat] Unregistered message_received listener');
     };
-  }, [socket.isConnected, activeRoomId]);
+  }, [socket?.isConnected, socket?.on, socket?.off, activeRoomId]);
 
   // Listen for read receipts
   useEffect(() => {
-    if (!socket.isConnected) return;
+    if (!socket?.isConnected) return;
 
     const handleMessagesRead = (data) => {
+      console.log('[Chat] Received messages_read event:', data);
       setRooms((prevRooms) =>
         prevRooms.map((room) => {
           const roomKey = `${room.store_id}_${room.buyer_id}`;
@@ -226,11 +251,13 @@ function Chat() {
     };
 
     socket.on('messages_read', handleMessagesRead);
+    console.log('[Chat] Registered messages_read listener');
 
     return () => {
       socket.off('messages_read', handleMessagesRead);
+      console.log('[Chat] Unregistered messages_read listener');
     };
-  }, [socket.isConnected]);
+  }, [socket?.isConnected, socket?.on, socket?.off]);
 
   // Filter rooms by search
   const filteredRooms = useMemo(() => {

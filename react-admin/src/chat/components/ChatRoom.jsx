@@ -63,7 +63,7 @@ function ChatRoom({ room, userRole, socket, onBack, productIdToSend, onProductSe
         socket.leaveRoom();
       };
     }
-  }, [socket?.isConnected, storeId, buyerId]);
+  }, [socket?.isConnected, socket?.joinRoom, socket?.leaveRoom, storeId, buyerId]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -82,14 +82,25 @@ function ChatRoom({ room, userRole, socket, onBack, productIdToSend, onProductSe
     if (!socket?.isConnected) return;
 
     const handleMessageReceived = (data) => {
+      console.log('[ChatRoom] Received message_received:', data);
       // Backend sends: { store_id, buyer_id, message: {...} }
       if (data.store_id === storeId && data.buyer_id === buyerId) {
+        // Skip if sender is current user (already added optimistically in handleSendMessage)
+        if (data.message.sender_id === currentUserId) {
+          console.log('[ChatRoom] Message from self, skipping (already added optimistically)');
+          return;
+        }
+        
+        console.log('[ChatRoom] Message from other user, adding to state');
         setMessages(prev => [...prev, data.message]);
         
-        // Mark as read if sender is not current user
-        if (data.message.sender_id !== currentUserId) {
-          markAsRead();
-        }
+        // Mark as read
+        markAsRead();
+      } else {
+        console.log('[ChatRoom] Message is for another room:', {
+          received: `${data.store_id}_${data.buyer_id}`,
+          current: `${storeId}_${buyerId}`
+        });
       }
     };
 
@@ -104,7 +115,9 @@ function ChatRoom({ room, userRole, socket, onBack, productIdToSend, onProductSe
     };
 
     const handleMessagesRead = (data) => {
+      console.log('[ChatRoom] Received messages_read:', data);
       if (data.store_id === storeId && data.buyer_id === buyerId) {
+        console.log('[ChatRoom] Marking messages as read');
         setMessages(prev => 
           prev.map(msg => ({ ...msg, is_read: true }))
         );
@@ -114,13 +127,16 @@ function ChatRoom({ room, userRole, socket, onBack, productIdToSend, onProductSe
     socket.on('message_received', handleMessageReceived);
     socket.on('user_typing', handleUserTyping);
     socket.on('messages_read', handleMessagesRead);
+    
+    console.log('[ChatRoom] Registered all listeners for room:', storeId, buyerId);
 
     return () => {
       socket.off('message_received', handleMessageReceived);
       socket.off('user_typing', handleUserTyping);
       socket.off('messages_read', handleMessagesRead);
+      console.log('[ChatRoom] Unregistered all listeners');
     };
-  }, [socket?.isConnected, storeId, buyerId, currentUserId]);
+  }, [socket?.isConnected, socket?.on, socket?.off, storeId, buyerId, currentUserId, displayName]);
 
   const loadMessages = async (before = null) => {
     try {
@@ -371,6 +387,9 @@ function ChatRoom({ room, userRole, socket, onBack, productIdToSend, onProductSe
           )}
           <div className="flex-1 min-w-0">
             <h3 className="font-semibold text-lg text-gray-900 truncate">{displayName}</h3>
+            {typingUser && (
+              <p className="text-sm text-gray-500 italic">sedang mengetik...</p>
+            )}
           </div>
         </div>
       </div>
@@ -411,12 +430,6 @@ function ChatRoom({ room, userRole, socket, onBack, productIdToSend, onProductSe
               />
             ))}
           </>
-        )}
-
-        {typingUser && (
-          <div className="text-sm text-gray-500 italic py-2">
-            {typingUser} sedang mengetik...
-          </div>
         )}
 
         <div ref={messagesEndRef} />
