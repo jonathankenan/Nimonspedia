@@ -9,6 +9,12 @@ Nimonspedia adalah platform marketplace web yang memungkinkan pembeli dan penjua
 - Keranjang belanja dan riwayat pesanan pembeli
 - Manajemen pesanan oleh penjual
 - Filter dan pencarian produk
+- Live Chat antara pembeli dan penjual
+- Manajemen lelang oleh penjual
+- Pembelian lelang oleh pembeli
+- Login sebagai admin
+- Manajemen feature flag buyer/seller oleh admin
+- Push notification pada chat, lelang, dan perubahan status pemesanan.  
 
 ## Requirement
 - Docker
@@ -95,10 +101,24 @@ Nimonspedia adalah platform marketplace web yang memungkinkan pembeli dan penjua
 ### Tambah Produk (Seller)
 ![Tambah Produk](screenshots/tambah-produk.png)
 
+### Tambah Lelang (Seller)
+![Tambah Lelang](screenshots/create-auction.png)
+
+### Manajemen Lelang (Seller)
+![Manajemen Lelang](screenshots/auction-management.png)
+
+### Detail Lelang (Seller)
+![Detail Lelang](screenshots/auction-detail.png)
+
+### Daftar Lelang (Buyer)
+![Tambah Lelang](screenshots/auction-list.png)
+
+### Detail Lelang (Buyer)
+![Detail Lelang](screenshots/bid-history.png)
 
 ## Pembagian Tugas
 | Nama Anggota         | NIM         | Kontribusi Utama                                    |
 |---------------------|-------------|----------------------------------------------------|
-| Samantha Laqueenna Ginting             | 13523138  | Seller, UIUX           |
-| Jonathan Kenan Budianto             | 13523139  | Buyer            |
-| Theo Kurniady              | 13523154  | Autentikasi, Database, Integrasi        |
+| Samantha Laqueenna Ginting             | 13523138  | Seller, UIUX, Chat, Push Notification           |
+| Jonathan Kenan Budianto             | 13523139  | Buyer, Admin            |
+| Theo Kurniady              | 13523154  | Autentikasi, Database, Integrasi, Auction        |
