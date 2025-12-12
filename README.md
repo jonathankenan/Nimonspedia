@@ -9,6 +9,9 @@ Nimonspedia adalah platform marketplace web yang memungkinkan pembeli dan penjua
 - Keranjang belanja dan riwayat pesanan pembeli
 - Manajemen pesanan oleh penjual
 - Filter dan pencarian produk
+- Auction
+- Chat Buyer & Seller
+- Admin Dashboard
 
 ## Requirement
 - Docker
@@ -95,6 +98,8 @@ Nimonspedia adalah platform marketplace web yang memungkinkan pembeli dan penjua
 ### Tambah Produk (Seller)
 ![Tambah Produk](screenshots/tambah-produk.png)
 
+### Chat
+![Chat](screenshots/chat.png)
 
 ## Pembagian Tugas
 | Nama Anggota         | NIM         | Kontribusi Utama                                    |
