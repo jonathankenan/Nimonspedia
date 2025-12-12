@@ -104,6 +104,6 @@ Nimonspedia adalah platform marketplace web yang memungkinkan pembeli dan penjua
 ## Pembagian Tugas
 | Nama Anggota         | NIM         | Kontribusi Utama                                    |
 |---------------------|-------------|----------------------------------------------------|
-| Samantha Laqueenna Ginting             | 13523138  | Seller, UIUX           |
-| Jonathan Kenan Budianto             | 13523139  | Buyer            |
-| Theo Kurniady              | 13523154  | Autentikasi, Database, Integrasi        |
+| Samantha Laqueenna Ginting             | 13523138  | Seller, Chat, Notif, UIUX           |
+| Jonathan Kenan Budianto             | 13523139  | Buyer, Admin, Feature Flag            |
+| Theo Kurniady              | 13523154  | Autentikasi, Database, Integrasi, Auction        |
